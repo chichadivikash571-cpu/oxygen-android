@@ -308,11 +308,19 @@ class NativeVoice(private val activity: Activity, private val web: WebView) {
             }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
+        // Native mode is for an explicitly selected language. Auto mode uses the
+        // multilingual Whisper path in the WebView voice controller.
+        val normalizedLanguage = when (lang.lowercase(Locale.ROOT)) {
+            "te", "te-in" -> "te-IN"
+            "en", "en-in" -> "en-IN"
+            else -> Locale.forLanguageTag(lang).toLanguageTag().ifBlank { "en-IN" }
+        }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, normalizedLanguage)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, normalizedLanguage)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
         r.startListening(intent)
     }
