@@ -7,6 +7,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -29,9 +32,28 @@ class OverlayActivity : Activity() {
     private var voice: NativeVoice? = null
     private var pendingPermission: PermissionRequest? = null
 
+    // WebView microphone capture can temporarily switch a Bluetooth headset into a
+    // communication route. Preserve the route that was active before the globe opened.
+    private lateinit var audioManager: AudioManager
+    private var originalAudioMode = AudioManager.MODE_NORMAL
+    private var originalSpeakerphoneOn = false
+    private var originalBluetoothScoOn = false
+    private var originalCommunicationDevice: AudioDeviceInfo? = null
+
     @SuppressLint("SetJavaScriptEnabled")
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        originalAudioMode = audioManager.mode
+        run {
+            originalSpeakerphoneOn = audioManager.isSpeakerphoneOn
+            originalBluetoothScoOn = audioManager.isBluetoothScoOn
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            originalCommunicationDevice = audioManager.communicationDevice
+        }
+
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
         web = WebView(this)
@@ -132,9 +154,52 @@ class OverlayActivity : Activity() {
         if (!isFinishing) finish()
     }
 
+    /**
+     * Restore only audio state that changed while this overlay was alive. In particular,
+     * do not blindly force MODE_NORMAL: another app may have owned a communication session
+     * before OXYGEN opened.
+     */
+    @Suppress("DEPRECATION")
+    private fun restoreAudioRoute() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val current = audioManager.communicationDevice
+                val original = originalCommunicationDevice
+                if (current?.id != original?.id) {
+                    if (original != null) {
+                        audioManager.setCommunicationDevice(original)
+                    } else {
+                        audioManager.clearCommunicationDevice()
+                    }
+                }
+            } else {
+                val currentSco = audioManager.isBluetoothScoOn
+                if (currentSco != originalBluetoothScoOn) {
+                    if (originalBluetoothScoOn) {
+                        audioManager.startBluetoothSco()
+                        audioManager.isBluetoothScoOn = true
+                    } else {
+                        audioManager.isBluetoothScoOn = false
+                        audioManager.stopBluetoothSco()
+                    }
+                }
+            }
+
+            if (audioManager.isSpeakerphoneOn != originalSpeakerphoneOn) {
+                audioManager.isSpeakerphoneOn = originalSpeakerphoneOn
+            }
+            if (audioManager.mode != originalAudioMode) {
+                audioManager.mode = originalAudioMode
+            }
+        } catch (_: Exception) {
+            // Route restoration is best-effort; never prevent the overlay from closing.
+        }
+    }
+
     override fun onDestroy() {
         voice?.destroy()
         web.destroy()
+        restoreAudioRoute()
         super.onDestroy()
     }
 
