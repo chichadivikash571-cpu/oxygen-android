@@ -41,11 +41,11 @@ class OverlayActivity : Activity() {
     private var originalCommunicationDevice: AudioDeviceInfo? = null
 
     @SuppressLint("SetJavaScriptEnabled")
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         originalAudioMode = audioManager.mode
-        @Suppress("DEPRECATION")
         run {
             originalSpeakerphoneOn = audioManager.isSpeakerphoneOn
             originalBluetoothScoOn = audioManager.isBluetoothScoOn
