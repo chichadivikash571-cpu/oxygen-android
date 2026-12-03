@@ -44,6 +44,8 @@ class OverlayActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // All OXYGEN overlay playback and hardware volume keys use the shared media stream.
+        setVolumeControlStream(AudioManager.STREAM_MUSIC)
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         originalAudioMode = audioManager.mode
         run {
@@ -53,6 +55,7 @@ class OverlayActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             originalCommunicationDevice = audioManager.communicationDevice
         }
+        prepareMediaAudioRoute()
 
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
@@ -152,6 +155,28 @@ class OverlayActivity : Activity() {
     override fun onStop() {
         super.onStop()
         if (!isFinishing) finish()
+    }
+
+    /**
+     * Keep globe capture/playback out of Bluetooth hands-free communication mode.
+     * Media playback remains on Android's normal output route (A2DP when earbuds are connected).
+     * Only clear a communication route when no route was active before this overlay opened.
+     */
+    @Suppress("DEPRECATION")
+    private fun prepareMediaAudioRoute() {
+        try {
+            if (originalAudioMode == AudioManager.MODE_NORMAL) {
+                audioManager.mode = AudioManager.MODE_NORMAL
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && originalCommunicationDevice == null) {
+                    audioManager.clearCommunicationDevice()
+                } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && !originalBluetoothScoOn) {
+                    audioManager.isBluetoothScoOn = false
+                    audioManager.stopBluetoothSco()
+                }
+            }
+        } catch (_: Exception) {
+            // Keep system-selected media routing if this Android version rejects a route change.
+        }
     }
 
     /**
