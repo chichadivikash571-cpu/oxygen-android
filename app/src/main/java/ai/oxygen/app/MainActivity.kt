@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.webkit.PermissionRequest
@@ -41,6 +42,8 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // OXYGEN playback and hardware volume keys follow the device media/music volume.
+        setVolumeControlStream(AudioManager.STREAM_MUSIC)
         web = WebView(this)
         setContentView(web)
         assistPending = isAssist(intent)
