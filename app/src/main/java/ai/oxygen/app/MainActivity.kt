@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private var voice: NativeVoice? = null
     private var pendingWebPermission: PermissionRequest? = null
+    private var pendingWebResources: Array<String> = emptyArray()
     private var pendingFileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private var pageReady = false
     private var assistPending = false
@@ -51,7 +52,7 @@ class MainActivity : Activity() {
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
 
-        // The OXYGEN page may ask for the microphone (audio only); everything else is refused.
+        // Only the trusted OXYGEN origin may request microphone or camera access.
         web.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread { handleWebPermission(request) }
@@ -188,16 +189,34 @@ class MainActivity : Activity() {
     }
 
     private fun handleWebPermission(request: PermissionRequest) {
-        val audioOnly = request.resources.all { it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }
-        if (request.origin.host != HOST || !audioOnly) {
+        val requested = request.resources.toSet()
+        val supported = setOf(
+            PermissionRequest.RESOURCE_AUDIO_CAPTURE,
+            PermissionRequest.RESOURCE_VIDEO_CAPTURE
+        )
+        if (request.origin.host != HOST || requested.isEmpty() || !supported.containsAll(requested)) {
             request.deny()
             return
         }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+
+        val runtimePermissions = mutableListOf<String>()
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in requested &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            runtimePermissions.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in requested &&
+            checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+        ) {
+            runtimePermissions.add(Manifest.permission.CAMERA)
+        }
+
+        if (runtimePermissions.isEmpty()) {
+            request.grant(request.resources)
         } else {
             pendingWebPermission = request
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), WEB_MIC_REQUEST)
+            pendingWebResources = request.resources
+            requestPermissions(runtimePermissions.toTypedArray(), WEB_MIC_REQUEST)
         }
     }
 
@@ -255,9 +274,13 @@ class MainActivity : Activity() {
         when (requestCode) {
             WEB_MIC_REQUEST -> {
                 val req = pendingWebPermission
+                val resources = pendingWebResources
                 pendingWebPermission = null
+                pendingWebResources = emptyArray()
                 if (req != null) {
-                    if (granted) req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else req.deny()
+                    val allGranted = grantResults.isNotEmpty() &&
+                        grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+                    if (allGranted) req.grant(resources) else req.deny()
                 }
             }
             BG_MIC_REQUEST -> if (granted) startBackgroundFlow() else notifyBackgroundChanged()
