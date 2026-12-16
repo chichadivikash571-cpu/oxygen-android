@@ -13,6 +13,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.JavascriptInterface
 import org.json.JSONObject
 
 class MainActivity : Activity() {
@@ -113,6 +114,7 @@ class MainActivity : Activity() {
         val nativeVoice = NativeVoice(this, web)
         voice = nativeVoice
         web.addJavascriptInterface(nativeVoice, "OxygenNative")
+        web.addJavascriptInterface(NextVRBridge(this), "OxygenNextVR")
         web.addJavascriptInterface(BackgroundBridge(this), "OxygenBackground")
         web.addJavascriptInterface(DeviceBridge(this), "OxygenDevice")
         web.addJavascriptInterface(PushBridge(this), "OxygenPush")
